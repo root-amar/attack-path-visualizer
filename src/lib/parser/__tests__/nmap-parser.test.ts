@@ -4,7 +4,6 @@ import { normalizeNmapScan } from '../normalizer';
 import {
   SYNTHETIC_LAB_SCAN_XML,
   EMPTY_HOSTS_XML,
-  INVALID_XML_CONTENT,
 } from '@/lib/fixtures/sample-scans';
 
 describe('Nmap XML Parser & Normalizer', () => {

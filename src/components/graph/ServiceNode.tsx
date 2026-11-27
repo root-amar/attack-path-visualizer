@@ -9,10 +9,10 @@ export const ServiceNode = memo(({ data }: { data: ServiceNodeData }) => {
 
   return (
     <div
-      className={`rounded border bg-[#0d0e12] p-2 shadow-md transition-all min-w-[150px] max-w-[200px] font-mono text-xs ${
+      className={`rounded border p-2 transition-colors min-w-[150px] max-w-[195px] font-mono text-xs ${
         svcData.isSelected
-          ? 'border-[#38bdf8] ring-2 ring-[#38bdf8]/30'
-          : 'border-[#27272a] hover:border-[#38bdf8]/60'
+          ? 'border-[#38bdf8] bg-[#10151b]'
+          : 'border-[#27272a] bg-[#0d0e12] hover:border-[#38bdf8]/60'
       }`}
     >
       {/* Target input handle (from Host) */}

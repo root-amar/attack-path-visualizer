@@ -193,12 +193,23 @@ export function ServicesView({ session, onNavigateToMapWithHost }: ServicesViewP
 
                     {/* Action */}
                     <td className="py-3 px-4 text-right">
-                      <button
-                        onClick={() => setSelectedService(svc)}
-                        className="rounded border border-[#27272a] bg-[#09090b] px-2.5 py-1 text-[11px] text-[#a1a1aa] hover:border-[#38bdf8] hover:text-[#38bdf8] transition-colors"
-                      >
-                        Details
-                      </button>
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          onClick={() => setSelectedService(svc)}
+                          className="rounded border border-[#27272a] bg-[#09090b] px-2.5 py-1 text-[11px] text-[#a1a1aa] hover:border-[#38bdf8] hover:text-[#38bdf8] transition-colors"
+                        >
+                          Details
+                        </button>
+                        {onNavigateToMapWithHost && (
+                          <button
+                            onClick={() => onNavigateToMapWithHost(svc.hostIp)}
+                            className="rounded border border-[#27272a] bg-[#09090b] px-2 py-1 text-[11px] text-[#71717a] hover:text-[#34D399] hover:border-[#34D399] transition-colors"
+                            title="Focus host in Network Map"
+                          >
+                            Map
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -211,6 +222,7 @@ export function ServicesView({ session, onNavigateToMapWithHost }: ServicesViewP
       {/* Details Slide-over Panel */}
       <DetailsPanel
         entity={selectedService ? { type: 'service', service: selectedService } : null}
+        scanId={session.meta.id}
         onClose={() => setSelectedService(null)}
       />
     </div>

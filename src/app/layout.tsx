@@ -5,9 +5,6 @@ export const metadata: Metadata = {
   title: 'Attack Path Visualizer — Network Discovery & Attack Surface Analysis',
   description:
     'Client-side cybersecurity utility for parsing authentic Nmap XML scans, visualizing network topology, and auditing attack surface exposure.',
-  icons: {
-    icon: '/favicon.ico',
-  },
 };
 
 export default function RootLayout({

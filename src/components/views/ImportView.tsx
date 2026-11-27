@@ -3,8 +3,17 @@ import { ScanSession } from '@/types/network';
 import { parseNmapXml } from '@/lib/parser/nmap-parser';
 import { normalizeNmapScan } from '@/lib/parser/normalizer';
 import { saveScanSession, getStoredScans, deleteScanSession, setActiveScanId } from '@/lib/storage/scan-storage';
+import {
+  createAssessmentBackup,
+  serializeBackupToJson,
+  parseAndValidateBackup,
+  restoreAssessmentBackup,
+  BackupValidationResult,
+  RestoreStrategy,
+} from '@/lib/storage/backup-manager';
+import { downloadJsonFile } from '@/lib/utils/download-json';
 import { SYNTHETIC_LAB_SCAN_XML } from '@/lib/fixtures/sample-scans';
-import { UploadCloud, FileText, CheckCircle2, AlertTriangle, Trash2, ArrowRight, ShieldAlert, Sparkles } from 'lucide-react';
+import { UploadCloud, AlertTriangle, Trash2, ArrowRight, Sparkles, Download } from 'lucide-react';
 
 interface ImportViewProps {
   currentSession: ScanSession | null;
@@ -18,6 +27,10 @@ export function ImportView({ currentSession, onScanLoaded }: ImportViewProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [storedScans, setStoredScans] = useState<ScanSession[]>(() => getStoredScans());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
+  const [pendingBackup, setPendingBackup] = useState<BackupValidationResult | null>(null);
+  const [restoreStrategy, setRestoreStrategy] = useState<RestoreStrategy>('create-new-id');
+  const [backupMessage, setBackupMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const handleProcessXml = (xmlString: string, fileName: string) => {
     setIsProcessing(true);
@@ -105,6 +118,57 @@ export function ImportView({ currentSession, onScanLoaded }: ImportViewProps) {
   const handleSwitchScan = (scan: ScanSession) => {
     setActiveScanId(scan.meta.id);
     onScanLoaded(scan);
+  };
+
+  const handleExportActiveBackup = () => {
+    if (!currentSession) return;
+    const backup = createAssessmentBackup(currentSession);
+    downloadJsonFile(
+      `apv-backup-${currentSession.meta.id}.json`,
+      serializeBackupToJson(backup)
+    );
+  };
+
+  const handleBackupFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setBackupMessage(null);
+    setPendingBackup(null);
+    if (!e.target.files || e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      const content = (ev.target?.result as string) || '';
+      const validation = parseAndValidateBackup(content);
+      if (!validation.valid) {
+        setBackupMessage({
+          type: 'error',
+          text: validation.errors.join(' '),
+        });
+        return;
+      }
+      setRestoreStrategy('create-new-id');
+      setPendingBackup(validation);
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const handleConfirmRestore = () => {
+    if (!pendingBackup?.backup) return;
+    const res = restoreAssessmentBackup(pendingBackup.backup, restoreStrategy);
+    if (!res.success || !res.restoredSession) {
+      setBackupMessage({
+        type: 'error',
+        text: res.error || 'Failed to restore assessment backup.',
+      });
+      return;
+    }
+    setStoredScans(getStoredScans());
+    setPendingBackup(null);
+    setBackupMessage({
+      type: 'success',
+      text: `Restored assessment "${res.restoredSession.meta.fileName}" with ${pendingBackup.backup.annotations.length} note(s) and ${pendingBackup.backup.findings.length} finding(s).`,
+    });
+    onScanLoaded(res.restoredSession);
   };
 
   return (
@@ -211,6 +275,130 @@ export function ImportView({ currentSession, onScanLoaded }: ImportViewProps) {
           <span>Load Synthetic Lab Fixture (3 Hosts · 11 Open Ports)</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
+      </div>
+
+      {/* Assessment Backup & Recovery */}
+      <div className="rounded-xl border border-[#27272a] bg-[#121215] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="font-mono text-xs uppercase tracking-wider font-semibold text-[#f4f4f5]">
+              Assessment Backup &amp; Recovery (JSON)
+            </h3>
+            <p className="text-xs text-[#a1a1aa] font-sans mt-0.5">
+              Export or restore a self-contained assessment backup including ScanSession, Phase 3 annotations, and Phase 4 findings.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs shrink-0">
+            {currentSession && (
+              <button
+                type="button"
+                onClick={handleExportActiveBackup}
+                className="inline-flex items-center gap-1.5 rounded border border-[#27272a] bg-[#09090b] px-3 py-1.5 text-[#f4f4f5] hover:border-[#34D399] hover:text-[#34D399] transition-colors"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Active Backup</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => backupInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 rounded border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-[#38bdf8] hover:border-[#38bdf8] transition-colors"
+            >
+              <UploadCloud className="h-3.5 w-3.5" />
+              <span>Restore Backup (.json)</span>
+            </button>
+            <input
+              ref={backupInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleBackupFileChange}
+              className="hidden"
+            />
+          </div>
+        </div>
+
+        {backupMessage && (
+          <div
+            role="status"
+            className={`rounded border p-3 text-xs font-mono ${
+              backupMessage.type === 'error'
+                ? 'border-rose-500/30 bg-rose-950/20 text-rose-300'
+                : 'border-emerald-500/30 bg-emerald-950/20 text-emerald-300'
+            }`}
+          >
+            {backupMessage.text}
+          </div>
+        )}
+
+        {pendingBackup?.backup && (
+          <div
+            role="dialog"
+            aria-label="Confirm Assessment Backup Restore"
+            className="rounded-lg border border-[#34D399]/40 bg-[#09090b] p-4 space-y-3 font-mono text-xs"
+          >
+            <div className="font-semibold text-[#f4f4f5]">
+              Confirm Assessment Backup Restore (Schema v{pendingBackup.backup.schemaVersion})
+            </div>
+            <div className="text-[11px] text-[#a1a1aa] space-y-1">
+              <div>Scan File: {pendingBackup.backup.scanSession.meta.fileName}</div>
+              <div>
+                Contents: {pendingBackup.backup.scanSession.hosts.length} host(s),{' '}
+                {pendingBackup.backup.annotations.length} annotation(s),{' '}
+                {pendingBackup.backup.findings.length} finding(s)
+              </div>
+              {pendingBackup.warnings.map((w, idx) => (
+                <div key={idx} className="text-amber-400">
+                  Warning: {w}
+                </div>
+              ))}
+            </div>
+
+            {pendingBackup.isDuplicateScanId && (
+              <div className="rounded border border-amber-500/30 bg-amber-950/20 p-3 space-y-2 text-[11px] text-amber-300">
+                <div>
+                  Duplicate assessment ID detected (matches &ldquo;{pendingBackup.existingScanFileName}&rdquo;). Choose restore strategy:
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="restoreStrategy"
+                      checked={restoreStrategy === 'create-new-id'}
+                      onChange={() => setRestoreStrategy('create-new-id')}
+                    />
+                    <span>Import as New Assessment Copy (Safe)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="restoreStrategy"
+                      checked={restoreStrategy === 'replace-existing'}
+                      onChange={() => setRestoreStrategy('replace-existing')}
+                    />
+                    <span>Replace Existing Assessment</span>
+                  </label>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setPendingBackup(null)}
+                className="rounded border border-[#27272a] px-3 py-1 text-[#a1a1aa] hover:text-[#f4f4f5]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmRestore}
+                className="rounded bg-[#34D399] text-[#09090b] px-3 py-1 font-semibold hover:bg-emerald-400"
+              >
+                Confirm Restore
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Stored Sessions Manager */}

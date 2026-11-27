@@ -19,14 +19,24 @@ function isStorageAvailable(): boolean {
 }
 
 /**
- * Retrieves all stored scan sessions from localStorage
+ * Retrieves all stored scan sessions from localStorage, safely filtering corrupted entries.
  */
 export function getStoredScans(): ScanSession[] {
   if (!isStorageAvailable()) return [];
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as ScanSession[];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ScanSession =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof item.meta?.id === 'string' &&
+        Array.isArray(item.hosts) &&
+        typeof item.stats === 'object' &&
+        item.stats !== null
+    );
   } catch (err) {
     console.error('Failed to load stored scans from localStorage:', err);
     return [];

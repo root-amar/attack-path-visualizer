@@ -233,6 +233,7 @@ export function HostsView({ session, onNavigateToMapWithHost }: HostsViewProps) 
       {/* Details Slide-over Panel */}
       <DetailsPanel
         entity={selectedHost ? { type: 'host', host: selectedHost } : null}
+        scanId={session.meta.id}
         onClose={() => setSelectedHost(null)}
       />
     </div>

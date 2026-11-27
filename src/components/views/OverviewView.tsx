@@ -1,14 +1,66 @@
-import React from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { ScanSession } from '@/types/network';
-import { Server, Shield, Radio, Cpu, Clock, Terminal, HardDrive, Network, ArrowRight } from 'lucide-react';
+import { SecurityFinding } from '@/types/finding';
+import { analyzeAttackPaths } from '@/lib/analysis/attack-path-analyzer';
+import { getAllAnnotations } from '@/lib/storage/annotation-storage';
+import { getFindingsForScan } from '@/lib/storage/finding-storage';
+import { resolveEvidenceReferences } from '@/lib/findings/evidence-resolver';
+import {
+  createAssessmentBackup,
+  serializeBackupToJson,
+} from '@/lib/storage/backup-manager';
+import { downloadJsonFile } from '@/lib/utils/download-json';
+import { createEmptySeverityDistribution, isSyntheticScanSession } from '@/lib/reports/report-generator';
+import { Server, Shield, Radio, Cpu, Terminal, Network, Download } from 'lucide-react';
 
 interface OverviewViewProps {
   session: ScanSession;
-  onNavigateTab: (tab: 'map' | 'hosts' | 'services' | 'import') => void;
+  onNavigateTab: (tab: 'map' | 'paths' | 'findings' | 'reports' | 'hosts' | 'services' | 'import') => void;
 }
 
 export function OverviewView({ session, onNavigateTab }: OverviewViewProps) {
-  const { meta, stats, hosts } = session;
+  const { meta, stats } = session;
+  const analysis = useMemo(() => analyzeAttackPaths(session), [session]);
+  const annotations = useMemo(
+    () => getAllAnnotations().filter((a) => a.scanId === session.meta.id),
+    [session.meta.id]
+  );
+
+  const [findings, setFindings] = useState<SecurityFinding[]>([]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setFindings(getFindingsForScan(session.meta.id));
+    });
+  }, [session.meta.id]);
+
+  const assessmentSummary = useMemo(() => {
+    const severityCounts = createEmptySeverityDistribution();
+    let unresolvedCount = 0;
+    let missingEvidenceCount = 0;
+
+    for (const f of findings) {
+      severityCounts[f.severity] += 1;
+      if (f.status === 'Open' || f.status === 'In Progress') {
+        unresolvedCount += 1;
+      }
+      const resolved = resolveEvidenceReferences(session, analysis, annotations, f.evidenceRefs);
+      missingEvidenceCount += resolved.filter((r) => r.isMissing).length;
+    }
+
+    return {
+      severityCounts,
+      unresolvedCount,
+      missingEvidenceCount,
+    };
+  }, [findings, session, analysis, annotations]);
+
+  const handleExportBackup = () => {
+    const backup = createAssessmentBackup(session);
+    downloadJsonFile(`apv-backup-${session.meta.id}.json`, serializeBackupToJson(backup));
+  };
+
+  const isSynthetic = isSyntheticScanSession(session);
 
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
@@ -18,10 +70,15 @@ export function OverviewView({ session, onNavigateTab }: OverviewViewProps) {
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#34D399]" />
             <span className="text-xs font-mono uppercase tracking-wider text-[#34D399] font-semibold">
-              Active Scan Session
+              Active Assessment
             </span>
             <span className="text-xs font-mono text-[#52525b]">·</span>
             <span className="text-xs font-mono text-[#a1a1aa]">{meta.fileName || 'scan.xml'}</span>
+            {isSynthetic && (
+              <span className="rounded border border-amber-500/30 bg-amber-950/20 px-1.5 py-0.5 text-[10px] font-mono text-amber-400">
+                SYNTHETIC LAB SAMPLE
+              </span>
+            )}
           </div>
 
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#f4f4f5] font-sans">
@@ -100,6 +157,90 @@ export function OverviewView({ session, onNavigateTab }: OverviewViewProps) {
           <div className="text-[11px] font-mono text-[#71717a]">
             Across {Object.keys(stats.osDistribution).length} OS families
           </div>
+        </div>
+      </div>
+
+      {/* 2.5 Assessment Documentation & Coverage */}
+      <div className="rounded-xl border border-[#27272a] bg-[#121215] p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#1f1f23] pb-3">
+          <div>
+            <h3 className="font-mono text-xs uppercase tracking-wider font-semibold text-[#f4f4f5]">
+              Assessment Progress &amp; Evidence Integrity
+            </h3>
+            <p className="text-xs text-[#a1a1aa] font-sans mt-0.5">
+              Live status across Phase 3 attack-surface analysis, Phase 3 annotations, and Phase 4 findings for this scan.
+            </p>
+          </div>
+          <button
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-1.5 rounded border border-[#27272a] bg-[#09090b] px-3 py-1.5 font-mono text-xs text-[#f4f4f5] hover:border-[#34D399] hover:text-[#34D399] transition-colors shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Export Backup JSON</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono text-xs">
+          <div className="rounded border border-[#27272a] bg-[#09090b] p-3 space-y-1">
+            <span className="text-[10px] text-[#71717a] uppercase block">Attack Surfaces</span>
+            <span className="text-xl font-bold text-[#34D399] block">{analysis.paths.length}</span>
+            <button
+              onClick={() => onNavigateTab('paths')}
+              className="text-[11px] text-[#38bdf8] hover:underline"
+            >
+              Inspect Paths →
+            </button>
+          </div>
+
+          <div className="rounded border border-[#27272a] bg-[#09090b] p-3 space-y-1">
+            <span className="text-[10px] text-[#71717a] uppercase block">Documented Findings</span>
+            <span className="text-xl font-bold text-[#f4f4f5] block">{findings.length}</span>
+            <button
+              onClick={() => onNavigateTab('findings')}
+              className="text-[11px] text-[#38bdf8] hover:underline"
+            >
+              Manage Findings →
+            </button>
+          </div>
+
+          <div className="rounded border border-[#27272a] bg-[#09090b] p-3 space-y-1">
+            <span className="text-[10px] text-[#71717a] uppercase block">Unresolved Findings</span>
+            <span className="text-xl font-bold text-amber-400 block">
+              {assessmentSummary.unresolvedCount}
+            </span>
+            <span className="text-[10px] text-[#71717a] block">Open or In Progress</span>
+          </div>
+
+          <div className="rounded border border-[#27272a] bg-[#09090b] p-3 space-y-1">
+            <span className="text-[10px] text-[#71717a] uppercase block">Missing Evidence Refs</span>
+            <span
+              className={`text-xl font-bold block ${
+                assessmentSummary.missingEvidenceCount > 0 ? 'text-rose-400' : 'text-[#34D399]'
+              }`}
+            >
+              {assessmentSummary.missingEvidenceCount}
+            </span>
+            <span className="text-[10px] text-[#71717a] block">
+              {annotations.length} analyst note(s)
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 font-mono text-[11px] text-[#a1a1aa]">
+          <div className="flex flex-wrap items-center gap-3">
+            <span>Severity Counts:</span>
+            <span>Critical: {assessmentSummary.severityCounts.Critical}</span>
+            <span>High: {assessmentSummary.severityCounts.High}</span>
+            <span>Medium: {assessmentSummary.severityCounts.Medium}</span>
+            <span>Low: {assessmentSummary.severityCounts.Low}</span>
+            <span>Info: {assessmentSummary.severityCounts.Informational}</span>
+          </div>
+          <button
+            onClick={() => onNavigateTab('reports')}
+            className="text-[#34D399] hover:underline font-semibold"
+          >
+            Open Report Builder →
+          </button>
         </div>
       </div>
 
