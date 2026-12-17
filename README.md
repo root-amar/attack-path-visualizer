@@ -182,3 +182,13 @@ Attack Path Visualizer builds to a static Next.js App Router bundle (`/` and `/_
 
 - **Contributions:** Issues and pull requests that improve Nmap XML compatibility, evidence traceability, accessibility, or test coverage are welcome.
 - **License:** Licensed under the [MIT License](./LICENSE) (`Copyright (c) 2026 0XAMAR`).
+
+---
+
+## Author, Portfolio & Related Repositories
+
+- **Author:** Amar P. (`0XAMAR`) — Penetration Tester & Security Researcher
+- **Live Application:** [https://attack-path-visualizer-steel.vercel.app/](https://attack-path-visualizer-steel.vercel.app/)
+- **Portfolio Showcase:** [https://root-amar.vercel.app/projects/attack-path-visualizer](https://root-amar.vercel.app/projects/attack-path-visualizer)
+- **GitHub Profile:** [https://github.com/root-amar](https://github.com/root-amar)
+- **Related Repositories:** [INE Labs](https://github.com/root-amar/INE) · [TryHackMe Walkthroughs](https://github.com/root-amar/tryhackme-walkthroughs) · [Pentest Garage Walkthroughs](https://github.com/root-amar/pentest-garage-walkthroughs) · [Portfolio Source](https://github.com/root-amar/amar-portfolio)
