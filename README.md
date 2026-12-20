@@ -1,8 +1,10 @@
 # Attack Path Visualizer
 
-**Turn raw Nmap XML (`-oX`) scans into an interactive network topology, evidence-backed attack-surface map, and print-ready security assessment report — 100% locally in your browser.**
+**Local-first Nmap XML (`-oX`) analyzer with interactive network topology, evidence-based attack-surface analysis, and PDF/JSON security reports — running 100% locally in your browser.**
 
 [Live Demo](https://attack-path-visualizer-steel.vercel.app/) · [Quick Start](#getting-started) · [Screenshots](#visual-preview) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
+
+![Attack Path Visualizer social preview showing Nmap XML to Network Topology and Attack-Surface Analysis, Local-First, and PDF/JSON Reports](public/og-preview.png)
 
 ---
 
@@ -145,11 +147,12 @@ npm audit           # Check dependency advisories
 ```text
 attack-path-visualizer/
 ├── public/
+│   ├── og-preview.png                     # Open Graph & social preview card (1280x640)
 │   └── screenshots/                       # Genuine UI captures from the synthetic lab sample
 ├── src/
 │   ├── app/
 │   │   ├── globals.css                    # Dark charcoal theme + @media print PDF styles
-│   │   ├── layout.tsx                     # Root HTML layout & metadata
+│   │   ├── layout.tsx                     # Root HTML layout, Open Graph & Twitter metadata
 │   │   └── page.tsx                       # Entry point rendering AppShell
 │   ├── components/
 │   │   ├── analysis/
