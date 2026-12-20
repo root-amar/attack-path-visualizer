@@ -1,8 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { parseNmapXml } from '@/lib/parser/nmap-parser';
 import { normalizeNmapScan } from '@/lib/parser/normalizer';
+import { analyzeAttackPaths } from '@/lib/analysis/attack-path-analyzer';
+import {
+  buildEvidenceRefsFromSelection,
+  resolveEvidenceReferences,
+} from '@/lib/findings/evidence-resolver';
 import { saveScanSession, getStoredScans } from '@/lib/storage/scan-storage';
-import { addAnnotation, getAnnotationsForTarget } from '@/lib/storage/annotation-storage';
+import {
+  addAnnotation,
+  getAllAnnotations,
+  getAnnotationsForTarget,
+} from '@/lib/storage/annotation-storage';
 import { createFinding, getFindingsForScan } from '@/lib/storage/finding-storage';
 import {
   createAssessmentBackup,
@@ -120,6 +129,194 @@ describe('Phase 5: Assessment Backup, Validation & Corrupted Storage Recovery', 
     expect(getFindingsForScan(restoredId).length).toBe(1);
     // Original remains intact
     expect(getFindingsForScan(session.meta.id).length).toBe(1);
+  });
+
+  it('should remap linked analyst-annotation evidence refs on create-new-id restore and preserve original data', () => {
+    const parsed = parseNmapXml(SYNTHETIC_LAB_SCAN_XML);
+    const session = normalizeNmapScan(parsed.data!, 'corp-lab.xml');
+    saveScanSession(session);
+
+    const analysis = analyzeAttackPaths(session);
+    const noteRes = addAnnotation(
+      session.meta.id,
+      'host',
+      '10.10.110.25',
+      'Verified SSH banner manually.'
+    );
+    expect(noteRes.success).toBe(true);
+    const originalNote = noteRes.annotation!;
+    const originalAnnotations = getAnnotationsForTarget(
+      session.meta.id,
+      'host',
+      '10.10.110.25'
+    );
+
+    const refs = buildEvidenceRefsFromSelection(session, analysis, originalAnnotations, {
+      hostIps: ['10.10.110.25'],
+      serviceIds: ['10.10.110.25:tcp:22'],
+      attackPathIds: [analysis.paths[0].id],
+      annotationIds: [originalNote.id],
+    });
+    refs.push({
+      id: 'ref-note-deleted-id',
+      type: 'analyst-annotation',
+      sourceLabel: 'Analyst Note (Local)',
+      annotationId: 'note-already-deleted',
+      summary: '',
+    });
+
+    const findingRes = createFinding(session.meta.id, {
+      title: 'SSH Exposed With Note',
+      description: 'OpenSSH on port 22 linked to analyst note.',
+      severity: 'Medium',
+      severityJustification: 'Exposed to scanned subnet.',
+      confidence: 'High',
+      status: 'Open',
+      basis: 'combined',
+      affectedHostIps: ['10.10.110.25'],
+      affectedServiceIds: ['10.10.110.25:tcp:22'],
+      relatedAttackPathIds: [analysis.paths[0].id],
+      evidenceRefs: refs,
+      technicalImpact: 'Remote login surface.',
+      remediation: { recommendedAction: 'Restrict SSH.' },
+    });
+    expect(findingRes.success).toBe(true);
+    const originalFinding = findingRes.finding!;
+
+    const backup = createAssessmentBackup(session);
+    const validation = parseAndValidateBackup(serializeBackupToJson(backup));
+    expect(validation.valid).toBe(true);
+    expect(validation.isDuplicateScanId).toBe(true);
+
+    const restoreRes = restoreAssessmentBackup(validation.backup!, 'create-new-id');
+    expect(restoreRes.success).toBe(true);
+
+    const restoredSession = restoreRes.restoredSession!;
+    expect(restoredSession.meta.id).not.toBe(session.meta.id);
+
+    const restoredAnnotations = getAllAnnotations().filter(
+      (a) => a.scanId === restoredSession.meta.id
+    );
+    expect(restoredAnnotations.length).toBe(1);
+    const restoredNote = restoredAnnotations[0];
+    expect(restoredNote.id).not.toBe(originalNote.id);
+
+    const restoredFindings = getFindingsForScan(restoredSession.meta.id);
+    expect(restoredFindings.length).toBe(1);
+    const restoredFinding = restoredFindings[0];
+
+    const restoredNoteRef = restoredFinding.evidenceRefs.find(
+      (r) => r.type === 'analyst-annotation' && r.id !== 'ref-note-deleted-id'
+    );
+    expect(restoredNoteRef).toBeDefined();
+    expect(restoredNoteRef?.annotationId).toBe(restoredNote.id);
+    expect(restoredNoteRef?.id).toBe(`ref-note-${restoredNote.id}`);
+
+    const restoredAnalysis = analyzeAttackPaths(restoredSession);
+    const resolvedRestored = resolveEvidenceReferences(
+      restoredSession,
+      restoredAnalysis,
+      restoredAnnotations,
+      restoredFinding.evidenceRefs
+    );
+    const resolvedRestoredNote = resolvedRestored.find(
+      (r) => r.annotationId === restoredNote.id
+    );
+    expect(resolvedRestoredNote?.isMissing).toBe(false);
+    expect(resolvedRestoredNote?.summary).toBe('Verified SSH banner manually.');
+
+    // Missing annotation reference remains flagged rather than fabricated
+    const resolvedDeletedNote = resolvedRestored.find(
+      (r) => r.annotationId === 'note-already-deleted'
+    );
+    expect(resolvedDeletedNote?.isMissing).toBe(true);
+
+    // Original scan, annotation, and finding links remain completely unchanged
+    const storedOriginal = getStoredScans().find((s) => s.meta.id === session.meta.id);
+    expect(storedOriginal).toBeDefined();
+    expect(storedOriginal?.meta.fileName).toBe('corp-lab.xml');
+
+    const storedOriginalNotes = getAnnotationsForTarget(
+      session.meta.id,
+      'host',
+      '10.10.110.25'
+    );
+    expect(storedOriginalNotes).toEqual([originalNote]);
+
+    const storedOriginalFindings = getFindingsForScan(session.meta.id);
+    expect(storedOriginalFindings).toEqual([originalFinding]);
+    const originalNoteRef = storedOriginalFindings[0].evidenceRefs.find(
+      (r) => r.annotationId === originalNote.id
+    );
+    expect(originalNoteRef?.id).toBe(`ref-note-${originalNote.id}`);
+  });
+
+  it('should leave previous localStorage data intact if saving scan session or findings fails', () => {
+    const parsed = parseNmapXml(SYNTHETIC_LAB_SCAN_XML);
+    const session = normalizeNmapScan(parsed.data!, 'original.xml');
+    saveScanSession(session);
+    addAnnotation(session.meta.id, 'host', '10.10.110.25', 'Original note.');
+    createFinding(session.meta.id, {
+      title: 'Original Finding',
+      description: 'Existing finding record.',
+      severity: 'Low',
+      severityJustification: 'Baseline finding.',
+      confidence: 'Medium',
+      status: 'Open',
+      basis: 'scan-evidence',
+      affectedHostIps: ['10.10.110.25'],
+      affectedServiceIds: ['10.10.110.25:tcp:22'],
+      relatedAttackPathIds: [],
+      evidenceRefs: [],
+      technicalImpact: 'Minimal.',
+      remediation: { recommendedAction: 'Monitor.' },
+    });
+
+    const backup = createAssessmentBackup(session);
+    const validation = parseAndValidateBackup(serializeBackupToJson(backup));
+    expect(validation.valid).toBe(true);
+
+    const snapshot = {
+      scans: window.localStorage.getItem('apv_imported_scans'),
+      active: window.localStorage.getItem('apv_active_scan_id'),
+      annotations: window.localStorage.getItem('apv_analyst_annotations'),
+      findings: window.localStorage.getItem('apv_security_findings'),
+    };
+
+    const originalSetItem = window.localStorage.setItem.bind(window.localStorage);
+
+    // Case 1: Saving scan session fails -> notes and findings are untouched
+    window.localStorage.setItem = (key: string, value: string) => {
+      if (key === 'apv_imported_scans') {
+        throw new Error('QuotaExceededError');
+      }
+      originalSetItem(key, value);
+    };
+
+    const scanFailRes = restoreAssessmentBackup(validation.backup!, 'create-new-id');
+    expect(scanFailRes.success).toBe(false);
+    expect(window.localStorage.getItem('apv_imported_scans')).toBe(snapshot.scans);
+    expect(window.localStorage.getItem('apv_active_scan_id')).toBe(snapshot.active);
+    expect(window.localStorage.getItem('apv_analyst_annotations')).toBe(snapshot.annotations);
+    expect(window.localStorage.getItem('apv_security_findings')).toBe(snapshot.findings);
+
+    // Case 2: Writing findings fails after scan & annotations succeeded -> full rollback
+    let threwFindingsError = false;
+    window.localStorage.setItem = (key: string, value: string) => {
+      if (key === 'apv_security_findings' && !threwFindingsError) {
+        threwFindingsError = true;
+        throw new Error('QuotaExceededError');
+      }
+      originalSetItem(key, value);
+    };
+
+    const findingsFailRes = restoreAssessmentBackup(validation.backup!, 'create-new-id');
+    expect(findingsFailRes.success).toBe(false);
+    expect(threwFindingsError).toBe(true);
+    expect(window.localStorage.getItem('apv_imported_scans')).toBe(snapshot.scans);
+    expect(window.localStorage.getItem('apv_active_scan_id')).toBe(snapshot.active);
+    expect(window.localStorage.getItem('apv_analyst_annotations')).toBe(snapshot.annotations);
+    expect(window.localStorage.getItem('apv_security_findings')).toBe(snapshot.findings);
   });
 
   it('should safely filter corrupted ScanSession records from localStorage', () => {
