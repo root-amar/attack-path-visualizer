@@ -1,38 +1,142 @@
-# Attack Path Visualizer by 0XAMAR
+# Attack Path Visualizer
 
-A standalone, client-side cybersecurity assessment workspace for parsing authentic Nmap XML (`-oX`) scan reports, exploring network topology, evaluating evidence-based attack surfaces, documenting security findings, and generating assessment reports.
+**Turn raw Nmap XML (`-oX`) scans into an interactive network topology, evidence-backed attack-surface map, and print-ready security assessment report — 100% locally in your browser.**
+
+[Live Demo](https://attack-path-visualizer-steel.vercel.app/) · [Quick Start](#getting-started) · [Screenshots](#visual-preview) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
 
 ---
 
-## Project Overview
+## Why Attack Path Visualizer?
 
-Attack Path Visualizer is built for security analysts, penetration testers, and students who need a structured, local-first workspace to turn dense Nmap XML scan documents into actionable assessment documentation without sending sensitive target data to external servers.
+Reading large Nmap XML files by hand is slow, and uploading client or lab scan data to third-party web tools is often not an option. **Attack Path Visualizer** gives you a standalone, local-first workspace that parses, visualizes, analyzes, and reports on Nmap `-oX` output entirely in browser memory and `localStorage`—with zero backend server and zero external telemetry.
 
-All parsing, graph generation, analysis, findings management, backup/recovery, and reporting run **100% locally in the browser**.
+### Who It's For
+
+- **Penetration testers & security analysts** organizing authorized network reconnaissance into structured findings and assessment reports.
+- **Security students & CTF players** turning lab Nmap scans into clear topology maps and reproducible documentation.
+- **Blue-team & lab engineers** reviewing exposed services and evidence gaps offline without transmitting sensitive scan artifacts.
 
 ---
 
 ## Key Features
 
-- **Client-Side Nmap XML Parsing (`-oX`):** Validates and normalizes hosts, IPv4/IPv6 addresses, MAC/vendors, hostnames, OS fingerprints, and port/service banners using `fast-xml-parser`.
-- **Interactive Network Topology:** React Flow (`@xyflow/react`) visualization with status/service/port/IP/hostname filtering, adaptive anti-overlap spacing, viewport reset/fit, node inspection, and relationship link inspection.
-- **Evidence-Based Attack-Surface Analysis:** Categorizes observed open services (`remote-administration`, `identity-directory`, `web-application`, `database-exposure`, `network-service`), assigns evidence-strength confidence (`High`, `Medium`, `Low`, `Insufficient Evidence`), and explicitly lists missing evidence and limitations.
-- **Analyst Annotations:** Add, edit, and delete timestamped local notes on Hosts, Services, and Attack Paths—visually separated from imported Nmap XML evidence.
-- **Security Findings & Remediation:** Full CRUD findings workflow with analyst-justified severity, lifecycle status tracking, traceable evidence references, and customizable remediation/verification steps.
-- **Assessment Reports & Export:** Live report preview with customizable cover metadata, print-ready PDF output (`@media print`), and structured JSON export.
-- **Assessment Backup & Recovery:** Versioned (`schemaVersion: 1`) JSON backup export and validated restore with duplicate-ID detection and safe new-ID copying.
+- **Hardened Client-Side Nmap XML Parsing (`-oX`):** Uses `fast-xml-parser` to validate and normalize hosts, IPv4/IPv6 addresses, MAC/vendors, hostnames, OS fingerprints, and port/service banners. Handles malformed `<nmaprun>` roots, empty `<host/>` entries, invalid timestamps, out-of-range ports and confidence values, duplicate ports, and host deduplication.
+- **Interactive Network Topology:** React Flow (`@xyflow/react`) graph with filtering by status, service, port, IP, or hostname; anti-overlap radial/arc layout; viewport fit and reset controls; and node/relationship-link inspection.
+- **Evidence-Based Attack-Surface Analysis:** Groups open services into five categories (`remote-administration`, `identity-directory`, `web-application`, `database-exposure`, `network-service`), scores evidence completeness (`High`, `Medium`, `Low`, `Insufficient Evidence`), and explicitly documents missing evidence and limitations rather than inventing exploit paths.
+- **Analyst Annotations:** Add, edit, and delete timestamped local notes on hosts, services, and attack-surface candidates—visually separated from imported `nmap-xml` evidence.
+- **Security Findings & Remediation:** Full CRUD workflow with analyst-justified severity, lifecycle statuses (`Open`, `In Progress`, `Resolved`, `Accepted Risk`, `Not Applicable`), traceable evidence links, and remediation/verification steps.
+- **Assessment Reports & Export:** Live report preview with editable cover metadata, print-ready PDF output (`@media print`), and structured JSON export.
+- **Versioned Backup & Recovery:** Exports and restores self-contained `schemaVersion: 1` JSON backups with validation, duplicate-ID detection, safe new-ID copying (remapping annotation IDs and preserving finding evidence links), and rollback if storage writes fail.
 - **Unified Cross-View Search:** Keyboard-accessible search across hosts, IPs, hostnames, ports, services, attack-surface candidates, and findings.
+
+---
+
+## How It Works
+
+```mermaid
+flowchart LR
+    A["Nmap XML (-oX) or Synthetic Lab Sample"] --> B["nmap-parser.ts & normalizer.ts"]
+    B --> C["ScanSession (browser localStorage)"]
+    C --> D["Network Map (graph-builder.ts)"]
+    C --> E["Attack Paths (attack-path-analyzer.ts)"]
+    C --> F["Findings & Notes (finding / annotation storage)"]
+    C --> G["Unified Search (workspace-search.ts)"]
+    D --> H["Reports (Print/PDF & JSON)"]
+    E --> H
+    F --> H
+    C --> I["Versioned Backup & Restore (schemaVersion: 1)"]
+    F --> I
+```
+
+Every stage runs locally in the browser. Imported `nmap-xml` observations stay explicitly separated from analyst notes, severity justifications, and findings, and the analyzer never fabricates lateral-movement edges from a shared scan file.
+
+---
+
+## Visual Preview
+
+All screenshots below were captured using the built-in **Synthetic Lab Sample** (`synthetic-authorized-lab-scan.xml`)—no real target data is shown.
+
+### Overview & Assessment Summary
+Scan telemetry cards, assessment progress, evidence-integrity status, and backup export trigger.
+
+![Attack Path Visualizer Overview showing discovered hosts, open ports, identified services, OS guesses, and assessment progress for the synthetic lab sample](public/screenshots/overview.png)
+
+### Interactive Network Topology Map
+React Flow topology view displaying the scan scope hub, discovered host nodes, open service nodes, filter bar, and minimap.
+
+![Attack Path Visualizer Network Map showing React Flow topology graph, filtering controls, and host-to-service nodes](public/screenshots/network-map.png)
+
+### Evidence-Based Attack-Surface Analysis
+Candidate attack surfaces grouped by exposure category with evidence-confidence justification and ordered analysis steps.
+
+![Attack Path Visualizer Attack Paths view displaying candidate surfaces, High evidence confidence justification, and ordered inspection steps](public/screenshots/attack-paths.png)
+
+### Security Findings Workspace
+Findings workspace with search/severity/status filters and the **Document New Security Finding** form for recording analyst-justified findings.
+
+![Attack Path Visualizer Findings view showing filter controls and the Document New Security Finding creation form](public/screenshots/findings-report.png)
 
 ---
 
 ## Technology Stack
 
-- **Framework:** Next.js `16.4.6` (App Router, Webpack build)
-- **Language:** TypeScript `^5`
-- **UI & Styling:** React `19.3.0`, Tailwind CSS `^4.0.0`, Lucide Icons (`lucide-react`)
-- **Graph Visualization:** React Flow (`@xyflow/react ^12.4.4`)
-- **XML Parsing:** `fast-xml-parser ^5.12.1`
-- **Testing:** Vitest `^4.1.12`
+| Layer | Technology | Version |
+|---|---|---|
+| Framework | Next.js (App Router, Webpack build) | `16.4.6` |
+| UI Library | React / React DOM | `19.3.0` |
+| Language | TypeScript | `^5` |
+| Styling | Tailwind CSS | `^4.0.0` |
+| Icons | Lucide React (`lucide-react`) | `^1.67.0` |
+| Graph Visualization | React Flow (`@xyflow/react`) | `^12.4.4` |
+| XML Parsing | `fast-xml-parser` | `^5.12.1` |
+| Testing | Vitest | `^4.1.12` |
+
+---
+
+## Getting Started
+
+Try it immediately in the browser via the [live demo](https://attack-path-visualizer-steel.vercel.app/) and click **Load Synthetic Lab Sample**—no Nmap scan required.
+
+### Prerequisites
+
+- **Node.js:** `>= 20.x` (tested on Node.js `v24.13.0`)
+- **npm:** `>= 10.x`
+
+### Installation & Local Development
+
+```bash
+git clone https://github.com/root-amar/attack-path-visualizer.git
+cd attack-path-visualizer
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` in your browser.
+
+### Testing & Verification
+
+```bash
+npm test            # Run unit test suite (vitest run)
+npx tsc --noEmit    # TypeScript type-checking
+npm run lint        # Run ESLint
+npm run build       # Production build (next build --webpack)
+npm audit           # Check dependency advisories
+```
+
+---
+
+## Usage Guide
+
+1. **Import an Nmap XML Report:** Run `nmap -sV -O -p- -T4 -oX lab-scan.xml <target-subnet>` only against systems you own or have explicit written authorization to assess. Upload the XML file in **Import Scans**, or click **Load Synthetic Lab Sample** to explore the workflow safely.
+2. **Inspect Hosts & Services:** Review discovered IPs, hostnames, MAC/vendor details, OS guesses, and exposed ports in **Discovered Hosts** and **Exposed Services**.
+3. **Explore the Network Topology:** Open **Network Map** to filter by status, service, port, IP, or hostname; inspect host/service nodes and link metadata; and use **Fit** or **Reset View**.
+4. **Review Attack-Surface Candidates:** Open **Attack Paths** to inspect categorized exposure candidates, ordered analysis steps, evidence confidence (`High`, `Medium`, `Low`, `Insufficient Evidence`), and missing-evidence limitations.
+5. **Record Analyst Observations:** Add, edit, or delete timestamped local notes on hosts, services, or attack-surface candidates (visually separated from Nmap XML evidence).
+6. **Create Security Findings:** Open **Findings** to document findings with analyst-justified severity, lifecycle status (`Open`, `In Progress`, `Resolved`, `Accepted Risk`, `Not Applicable`), and technical/business impact.
+7. **Associate Evidence:** Link findings directly to active scan hosts, services, OS fingerprints, attack-surface candidates, and local analyst notes.
+8. **Document Remediation:** Record corrective actions, configuration changes, hardening guidance, and post-remediation verification steps.
+9. **Generate Assessment Reports:** Open **Reports** to customize cover metadata, preview the full report, click **Export JSON**, or click **Print / Save PDF**.
+10. **Export & Restore Backups:** Use **Export Backup JSON** / **Restore Backup (.json)** in **Overview** or **Import Scans** to save and restore an assessment safely (with duplicate-ID detection, annotation ID remapping, and evidence-link preservation).
 
 ---
 
@@ -40,6 +144,8 @@ All parsing, graph generation, analysis, findings management, backup/recovery, a
 
 ```text
 attack-path-visualizer/
+├── public/
+│   └── screenshots/                       # Genuine UI captures from the synthetic lab sample
 ├── src/
 │   ├── app/
 │   │   ├── globals.css                    # Dark charcoal theme + @media print PDF styles
@@ -66,6 +172,8 @@ attack-path-visualizer/
 │   │   ├── findings/
 │   │   │   ├── evidence-resolver.ts       # Resolves finding refs against active ScanSession
 │   │   │   └── finding-validation.ts      # Input sanitization & stored record validation
+│   │   ├── fixtures/
+│   │   │   └── sample-scans.ts            # Clearly labeled synthetic Nmap XML fixture
 │   │   ├── graph/graph-builder.ts         # ScanSession -> React Flow nodes & edges
 │   │   ├── parser/
 │   │   │   ├── nmap-parser.ts             # fast-xml-parser validation & parsing
@@ -79,73 +187,10 @@ attack-path-visualizer/
 │   │   │   └── backup-manager.ts          # Versioned JSON backup export & safe restore
 │   │   └── utils/download-json.ts         # Browser-local JSON download helper
 │   └── types/                             # TypeScript models (nmap, network, graph, attack-path, finding, backup)
+└── CONTRIBUTING.md
 ```
 
----
-
-## Getting Started
-
-### Prerequisites
-
-- **Node.js:** `>= 20.x` (tested on Node.js `v24.13.0`)
-- **npm:** `>= 10.x`
-
-### Installation
-
-```bash
-git clone https://github.com/root-amar/attack-path-visualizer.git
-cd attack-path-visualizer
-npm install
-```
-
-### Development
-
-```bash
-npm run dev
-```
-
-Open `http://localhost:3000` in your browser.
-
-### Testing & Verification
-
-```bash
-npx vitest run      # Run unit test suite
-npx tsc --noEmit    # TypeScript verification
-npx eslint .        # Linting
-npm run build       # Production build (next build --webpack)
-npm audit           # Dependency advisory check
-```
-
----
-
-## Usage Guide
-
-1. **Import an Nmap XML Report:** Run `nmap -sV -O -oX scan.xml <target>` on an authorized environment and upload `scan.xml` in **Import Scans** (or load the clearly labeled **Synthetic Lab Sample**).
-2. **Inspect Hosts & Services:** Review discovered IPs, hostnames, MAC/vendor info, OS guesses, and exposed ports in **Discovered Hosts** and **Exposed Services**.
-3. **Explore the Network Topology:** Open **Network Map** to filter by status, service, port, IP, or hostname; inspect host/service nodes and link metadata; and reset or fit the viewport.
-4. **Review Attack-Surface Candidates:** Open **Attack Paths** to inspect evidence-backed surface candidates, ordered steps, evidence confidence (`High`, `Medium`, `Low`, `Insufficient Evidence`), and missing-evidence limitations.
-5. **Record Analyst Observations:** Add, edit, or remove timestamped local notes on Hosts, Services, or Attack Paths (visually separated from Nmap XML evidence).
-6. **Create Security Findings:** Open **Findings** to document findings with analyst-justified severity, lifecycle status (`Open`, `In Progress`, `Resolved`, `Accepted Risk`, `Not Applicable`), and technical/business impact.
-7. **Associate Evidence:** Link findings directly to active scan hosts, services, OS fingerprints, Phase 3 candidates, and local analyst notes.
-8. **Document Remediation:** Record corrective actions, configuration changes, hardening guidance, and post-remediation verification steps.
-9. **Generate Assessment Reports:** Open **Reports** to customize cover metadata, preview the full report, export structured JSON, or print/save as PDF.
-10. **Export & Restore Assessment Backups:** Use **Export Backup JSON** / **Restore Backup (.json)** in **Overview** or **Import Scans** to back up and safely restore an assessment (with duplicate-ID detection and safe new-ID copying).
-
----
-
-## Visual Preview
-
-### Overview & Assessment Summary
-![Attack Path Visualizer Overview showing discovered hosts, open ports, OS distribution, and assessment progress](public/screenshots/overview.png)
-
-### Interactive Network Topology Map
-![Attack Path Visualizer Network Map showing React Flow topology graph, filters, and node inspection](public/screenshots/network-map.png)
-
-### Evidence-Based Attack-Surface Analysis
-![Attack Path Visualizer Attack Paths view displaying ordered analysis steps, evidence confidence, and limitations](public/screenshots/attack-paths.png)
-
-### Security Findings & Assessment Report
-![Attack Path Visualizer Findings and Report workspace showing documented findings, evidence references, and print-ready report](public/screenshots/findings-report.png)
+Unit tests live alongside each core module under `src/lib/*/__tests__/`.
 
 ---
 
@@ -153,9 +198,9 @@ npm audit           # Dependency advisory check
 
 Attack Path Visualizer builds to a static Next.js App Router bundle (`/` and `/_not-found`) with **zero required environment variables** and **no backend database**.
 
+- **Install Command:** `npm install`
 - **Build Command:** `npm run build` (`next build --webpack`)
 - **Start Command:** `npm run start`
-- **Install Command:** `npm install`
 - **Persistence After Deployment:** All scan sessions, analyst annotations, and findings remain 100% local to each user's browser `localStorage`—no assessment data is stored on or transmitted to the hosting server.
 
 ---
@@ -172,23 +217,36 @@ Attack Path Visualizer builds to a static Next.js App Router bundle (`/` and `/_
 ## Limitations
 
 - **Passive Port/Banner Telemetry Only:** Nmap port and service discovery does not confirm CVE exploitability, authentication strength, or patch status.
-- **No Inferred Multi-Host Lateral Movement:** Host-to-host peer connections are never invented from a shared Nmap scan without supporting routing/credential evidence.
-- **Browser Storage Scope:** Persistence uses `localStorage`; clearing browser site data removes unbacked-up assessments. Use **Export Backup JSON** to preserve or transfer assessments across browsers/machines.
+- **No Inferred Multi-Host Lateral Movement:** Host-to-host peer connections are never invented from a shared Nmap scan without supporting routing or credential evidence.
+- **Browser Storage Scope:** Persistence uses `localStorage` and retains up to 10 recent scan sessions (`scan-storage.ts`). Clearing browser site data removes unbacked-up assessments—use **Export Backup JSON** to preserve or transfer assessments across browsers or machines.
 - **50 MB XML Guard:** Browser XML upload enforces a 50 MB limit to protect tab memory.
+
+---
+
+## Roadmap
+
+Planned improvements under consideration (contributions welcome—open an issue first to discuss scope):
+
+- **CI Checks:** Add a GitHub Actions workflow to run tests, TypeScript checks, linting, and production builds on pull requests.
+- **Refreshed Visual Docs:** Recapture screenshots from a production build (including populated findings and the report preview) and add a short walkthrough GIF.
+- **Community Templates:** Add issue and pull request templates under `.github/`.
+- **Expanded Nmap XML Coverage:** Parse additional Nmap metadata such as NSE `<script>` outputs while preserving strict separation from analyst conclusions.
+- **Larger Scan Storage:** Explore an optional IndexedDB storage adapter to reduce `localStorage` quota and session-count constraints.
+- **Multi-Scan Comparison:** Diff two imported scans of the same target scope to highlight newly exposed or closed services.
 
 ---
 
 ## Contributing & License
 
-- **Contributions:** Issues and pull requests that improve Nmap XML compatibility, evidence traceability, accessibility, or test coverage are welcome.
+- **Contributions:** Issues and pull requests that improve Nmap XML compatibility, evidence traceability, accessibility, documentation, or test coverage are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening a pull request.
 - **License:** Licensed under the [MIT License](./LICENSE) (`Copyright (c) 2026 0XAMAR`).
 
 ---
 
-## Author, Portfolio & Related Repositories
+## Author & Related Links
 
-- **Author:** Amar P. (`0XAMAR`) — Penetration Tester & Security Researcher
-- **Live Application:** [https://attack-path-visualizer-steel.vercel.app/](https://attack-path-visualizer-steel.vercel.app/)
-- **Portfolio Showcase:** [https://root-amar.vercel.app/projects/attack-path-visualizer](https://root-amar.vercel.app/projects/attack-path-visualizer)
-- **GitHub Profile:** [https://github.com/root-amar](https://github.com/root-amar)
+- **Author:** Amar P. (`0xAMAR`)
+- **Live Application:** [attack-path-visualizer-steel.vercel.app](https://attack-path-visualizer-steel.vercel.app/)
+- **Portfolio Showcase:** [root-amar.vercel.app/projects/attack-path-visualizer](https://root-amar.vercel.app/projects/attack-path-visualizer)
+- **GitHub Profile:** [github.com/root-amar](https://github.com/root-amar)
 - **Related Repositories:** [INE Labs](https://github.com/root-amar/INE) · [TryHackMe Walkthroughs](https://github.com/root-amar/tryhackme-walkthroughs) · [Pentest Garage Walkthroughs](https://github.com/root-amar/pentest-garage-walkthroughs) · [Portfolio Source](https://github.com/root-amar/amar-portfolio)
