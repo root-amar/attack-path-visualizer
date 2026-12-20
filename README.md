@@ -2,7 +2,7 @@
 
 **Local-first Nmap XML (`-oX`) analyzer with interactive network topology, evidence-based attack-surface analysis, and PDF/JSON security reports — running 100% locally in your browser.**
 
-[Live Demo](https://attack-path-visualizer-steel.vercel.app/) · [Quick Start](#getting-started) · [Screenshots](#visual-preview) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
+[Live Demo](https://attack-path-visualizer-steel.vercel.app/) · [Demo](#demo) · [Screenshots](#screenshots) · [Quick Start](#getting-started) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](./CONTRIBUTING.md) · [MIT License](./LICENSE)
 
 ![Attack Path Visualizer social preview showing Nmap XML to Network Topology and Attack-Surface Analysis, Local-First, and PDF/JSON Reports](public/og-preview.png)
 
@@ -17,6 +17,14 @@ Reading large Nmap XML files by hand is slow, and uploading client or lab scan d
 - **Penetration testers & security analysts** organizing authorized network reconnaissance into structured findings and assessment reports.
 - **Security students & CTF players** turning lab Nmap scans into clear topology maps and reproducible documentation.
 - **Blue-team & lab engineers** reviewing exposed services and evidence gaps offline without transmitting sensitive scan artifacts.
+
+---
+
+## Demo
+
+End-to-end walkthrough running on a production build with the built-in **Synthetic Lab Sample** (`synthetic-authorized-lab-scan.xml`): loading the scan, exploring the network topology, inspecting a host's discovered services, reviewing attack-surface candidates, documenting a finding with traceable evidence, and previewing the assessment report.
+
+![Attack Path Visualizer walkthrough showing synthetic Nmap XML import, network topology, host inspection, attack-surface analysis, findings, and report preview](docs/assets/attack-path-visualizer-demo.gif)
 
 ---
 
@@ -54,29 +62,39 @@ Every stage runs locally in the browser. Imported `nmap-xml` observations stay e
 
 ---
 
-## Visual Preview
+## Screenshots
 
-All screenshots below were captured using the built-in **Synthetic Lab Sample** (`synthetic-authorized-lab-scan.xml`)—no real target data is shown.
+All screenshots below were captured from a production build using the built-in **Synthetic Lab Sample** (`synthetic-authorized-lab-scan.xml`)—no real target or personal data is shown.
 
 ### Overview & Assessment Summary
-Scan telemetry cards, assessment progress, evidence-integrity status, and backup export trigger.
+Scan telemetry cards (`3 / 3` hosts, `11` open ports, `13` services, `3` OS guesses), assessment progress, documented finding summary, backup export, and scan execution profile.
 
-![Attack Path Visualizer Overview showing discovered hosts, open ports, identified services, OS guesses, and assessment progress for the synthetic lab sample](public/screenshots/overview.png)
+![Attack Path Visualizer Overview showing telemetry metrics, assessment progress, severity counts, and scan execution profile](docs/assets/screenshots/overview-dashboard.png)
 
 ### Interactive Network Topology Map
-React Flow topology view displaying the scan scope hub, discovered host nodes, open service nodes, filter bar, and minimap.
+Fitted React Flow graph showing the scan scope hub, discovered hosts, open service nodes, filter controls, and minimap.
 
-![Attack Path Visualizer Network Map showing React Flow topology graph, filtering controls, and host-to-service nodes](public/screenshots/network-map.png)
+![Attack Path Visualizer Network Map showing fitted React Flow topology graph, filters, and minimap](docs/assets/screenshots/network-topology.png)
+
+### Host Details & Discovered Services
+Discovered Hosts inventory paired with the Host Inspection panel for `10.10.110.5` (`dc01.corp.local`), displaying hardware/MAC details, inferred OS fingerprint, and open services.
+
+![Attack Path Visualizer Discovered Hosts and Host Inspection panel displaying OS fingerprint and discovered ports and services](docs/assets/screenshots/host-details-services.png)
 
 ### Evidence-Based Attack-Surface Analysis
-Candidate attack surfaces grouped by exposure category with evidence-confidence justification and ordered analysis steps.
+Categorized attack-surface candidates with evidence-confidence justification, ordered inspection steps, and explicit scan limitations.
 
-![Attack Path Visualizer Attack Paths view displaying candidate surfaces, High evidence confidence justification, and ordered inspection steps](public/screenshots/attack-paths.png)
+![Attack Path Visualizer Attack Paths view displaying candidate surfaces, High evidence confidence justification, and ordered analysis steps](docs/assets/screenshots/attack-surface-analysis.png)
 
-### Security Findings Workspace
-Findings workspace with search/severity/status filters and the **Document New Security Finding** form for recording analyst-justified findings.
+### Security Findings & Remediation
+Findings workspace showing a documented synthetic finding (`Medium`, `Open`), severity justification, affected hosts, traceable Nmap XML evidence references, and remediation guidance.
 
-![Attack Path Visualizer Findings view showing filter controls and the Document New Security Finding creation form](public/screenshots/findings-report.png)
+![Attack Path Visualizer Findings workspace displaying a documented finding with severity justification and traceable evidence references](docs/assets/screenshots/security-findings.png)
+
+### Assessment Report & Export
+Assessment Report Builder with customizable cover metadata, **Export JSON** and **Print / Save PDF** controls, synthetic-data notice, and executive summary.
+
+![Attack Path Visualizer Assessment Report Builder showing Export JSON, Print or Save PDF buttons, cover metadata, and executive summary](docs/assets/screenshots/assessment-report-export.png)
 
 ---
 
@@ -146,9 +164,13 @@ npm audit           # Check dependency advisories
 
 ```text
 attack-path-visualizer/
+├── docs/
+│   └── assets/
+│       ├── attack-path-visualizer-demo.gif # Production walkthrough demo GIF
+│       └── screenshots/                    # Production UI captures (synthetic lab sample)
 ├── public/
-│   ├── og-preview.png                     # Open Graph & social preview card (1280x640)
-│   └── screenshots/                       # Genuine UI captures from the synthetic lab sample
+│   ├── og-preview.png                      # Open Graph & social preview card (1280x640)
+│   └── screenshots/                        # Earlier static screenshot assets
 ├── src/
 │   ├── app/
 │   │   ├── globals.css                    # Dark charcoal theme + @media print PDF styles
@@ -233,7 +255,6 @@ Attack Path Visualizer uses the standard Next.js App Router configuration (`next
 Planned improvements under consideration (contributions welcome—open an issue first to discuss scope):
 
 - **CI Checks:** Add a GitHub Actions workflow to run tests, TypeScript checks, linting, and production builds on pull requests.
-- **Refreshed Visual Docs:** Recapture screenshots from a production build (including populated findings and the report preview) and add a short walkthrough GIF.
 - **Community Templates:** Add issue and pull request templates under `.github/`.
 - **Expanded Nmap XML Coverage:** Parse additional Nmap metadata such as NSE `<script>` outputs while preserving strict separation from analyst conclusions.
 - **Larger Scan Storage:** Explore an optional IndexedDB storage adapter to reduce `localStorage` quota and session-count constraints.
