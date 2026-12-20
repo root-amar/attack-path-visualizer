@@ -196,11 +196,13 @@ Unit tests live alongside each core module under `src/lib/*/__tests__/`.
 
 ## Deployment
 
-Attack Path Visualizer builds to a static Next.js App Router bundle (`/` and `/_not-found`) with **zero required environment variables** and **no backend database**.
+Attack Path Visualizer uses the standard Next.js App Router configuration (`next.config.ts` sets only `reactStrictMode: true`; `output: 'export'` is **not** configured). Running `npm run build` produces the standard `.next/` production output intended to be served by `npm run start` (`next start`) or a Next.js-compatible hosting platform (such as Vercel).
 
 - **Install Command:** `npm install`
 - **Build Command:** `npm run build` (`next build --webpack`)
-- **Start Command:** `npm run start`
+- **Start Command:** `npm run start` (`next start`)
+- **Static Export:** Not currently configured. Hosting on a pure static file server (without Next.js runtime/platform support) would require configuring `output: 'export'` in `next.config.ts` and verifying the resulting `out/` build.
+- **Environment & Backend Requirements:** No environment variables (`process.env`), API routes, server actions, or backend database are used in `src/`.
 - **Persistence After Deployment:** All scan sessions, analyst annotations, and findings remain 100% local to each user's browser `localStorage`—no assessment data is stored on or transmitted to the hosting server.
 
 ---
