@@ -36,7 +36,7 @@ export function createEmptyStatusDistribution(): Record<FindingStatus, number> {
 
 /**
  * Generates a structured AssessmentReport strictly from verified ScanSession data,
- * Phase 3 attack-surface candidates, and analyst-documented findings.
+ * attack-surface candidates, and analyst-documented findings.
  */
 export function buildAssessmentReport(
   session: ScanSession,
@@ -94,7 +94,7 @@ export function buildAssessmentReport(
     );
     if (analysis.paths.length > 0) {
       keyObservations.push(
-        `Phase 3 analysis identified ${analysis.paths.length} evidence-backed attack-surface candidate(s) requiring manual verification.`
+        `Attack-surface analysis identified ${analysis.paths.length} evidence-backed candidate(s) requiring manual verification.`
       );
     }
     if (resolvedFindings.length > 0) {
@@ -168,7 +168,7 @@ export function buildAssessmentReport(
           ? `Nmap command scope: ${session.meta.args}`
           : 'Imported Nmap XML target scope'),
       methodology:
-        'Read-only analysis of Nmap XML discovery output, Phase 3 evidence-based attack-surface categorization, and analyst-verified finding documentation.',
+        'Read-only analysis of Nmap XML discovery output, evidence-based attack-surface categorization, and analyst-verified finding documentation.',
       hosts: session.hosts,
       openServices,
       attackPaths: analysis.paths,

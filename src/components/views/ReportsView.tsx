@@ -351,7 +351,7 @@ export function ReportsView({ session }: ReportsViewProps) {
             )}
           </div>
 
-          {/* Phase 3 Attack-Surface Candidates */}
+          {/* Attack-Surface Candidates */}
           {report.technicalAssessment.attackPaths.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-mono text-xs uppercase tracking-wider text-[#71717a] font-semibold">

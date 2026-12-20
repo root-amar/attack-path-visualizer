@@ -1,19 +1,7 @@
 import { AnalystAnnotation, AnnotationTargetType } from '@/types/attack-path';
+import { ANNOTATIONS_STORAGE_KEY, isStorageAvailable } from '@/lib/storage/storage-utils';
 
-const ANNOTATIONS_STORAGE_KEY = 'apv_analyst_annotations';
 export const MAX_ANNOTATION_LENGTH = 2000;
-
-function isStorageAvailable(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const testKey = '__apv_notes_test__';
-    window.localStorage.setItem(testKey, testKey);
-    window.localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * Validates and sanitizes analyst-entered annotation text.
@@ -50,13 +38,29 @@ export function validateAndSanitizeAnnotation(raw: string): {
   return { valid: true, sanitized: stripped };
 }
 
+export function isValidStoredAnnotation(record: unknown): record is AnalystAnnotation {
+  if (!record || typeof record !== 'object') return false;
+  const a = record as Record<string, unknown>;
+  return (
+    typeof a.id === 'string' &&
+    a.id.length > 0 &&
+    typeof a.scanId === 'string' &&
+    (a.targetType === 'host' || a.targetType === 'service' || a.targetType === 'path') &&
+    typeof a.targetId === 'string' &&
+    typeof a.content === 'string' &&
+    validateAndSanitizeAnnotation(a.content).valid &&
+    typeof a.createdAt === 'string' &&
+    typeof a.updatedAt === 'string'
+  );
+}
+
 export function getAllAnnotations(): AnalystAnnotation[] {
   if (!isStorageAvailable()) return [];
   try {
     const raw = window.localStorage.getItem(ANNOTATIONS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AnalystAnnotation[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isValidStoredAnnotation) : [];
   } catch {
     return [];
   }
@@ -149,5 +153,16 @@ export function deleteAnnotation(annotationId: string): boolean {
   const all = getAllAnnotations();
   const filtered = all.filter((a) => a.id !== annotationId);
   if (filtered.length === all.length) return false;
+  return saveAllAnnotations(filtered);
+}
+
+/**
+ * Deletes all stored annotations belonging to a specific scan session.
+ */
+export function deleteAnnotationsForScan(scanId: string): boolean {
+  if (!scanId) return false;
+  const all = getAllAnnotations();
+  const filtered = all.filter((a) => a.scanId !== scanId);
+  if (filtered.length === all.length) return true;
   return saveAllAnnotations(filtered);
 }

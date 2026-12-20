@@ -164,15 +164,21 @@ npm audit           # Check dependency advisories
 
 ```text
 attack-path-visualizer/
+├── .github/
+│   └── workflows/
+│       └── ci.yml                          # CI workflow (tests, tsc, ESLint, production build)
 ├── docs/
 │   └── assets/
 │       ├── attack-path-visualizer-demo.gif # Production walkthrough demo GIF
 │       └── screenshots/                    # Production UI captures (synthetic lab sample)
+├── examples/
+│   └── synthetic-lab-scan.xml              # Standalone synthetic Nmap XML (-oX) example
 ├── public/
 │   ├── og-preview.png                      # Open Graph & social preview card (1280x640)
 │   └── screenshots/                        # Earlier static screenshot assets
 ├── src/
 │   ├── app/
+│   │   ├── favicon.ico                     # Browser tab icon
 │   │   ├── globals.css                    # Dark charcoal theme + @media print PDF styles
 │   │   ├── layout.tsx                     # Root HTML layout, Open Graph & Twitter metadata
 │   │   └── page.tsx                       # Entry point rendering AppShell
@@ -202,17 +208,21 @@ attack-path-visualizer/
 │   │   ├── graph/graph-builder.ts         # ScanSession -> React Flow nodes & edges
 │   │   ├── parser/
 │   │   │   ├── nmap-parser.ts             # fast-xml-parser validation & parsing
-│   │   │   └── normalizer.ts              # Raw XML -> normalized ScanSession
+│   │   │   ├── normalizer.ts              # Raw XML -> normalized ScanSession
+│   │   │   └── xml-upload.ts              # Pre-read file validation & XML import helper
 │   │   ├── reports/report-generator.ts    # Structured report & JSON serialization
 │   │   ├── search/workspace-search.ts     # Unified cross-view search
 │   │   ├── storage/
 │   │   │   ├── scan-storage.ts            # localStorage ScanSession persistence
 │   │   │   ├── annotation-storage.ts      # localStorage analyst notes
 │   │   │   ├── finding-storage.ts         # Scan-isolated finding persistence
-│   │   │   └── backup-manager.ts          # Versioned JSON backup export & safe restore
+│   │   │   ├── backup-manager.ts          # Versioned JSON backup export & safe restore
+│   │   │   └── storage-utils.ts           # Shared storage keys & rollback helper
 │   │   └── utils/download-json.ts         # Browser-local JSON download helper
 │   └── types/                             # TypeScript models (nmap, network, graph, attack-path, finding, backup)
-└── CONTRIBUTING.md
+├── CHANGELOG.md
+├── CONTRIBUTING.md
+└── SECURITY.md
 ```
 
 Unit tests live alongside each core module under `src/lib/*/__tests__/`.
@@ -254,7 +264,6 @@ Attack Path Visualizer uses the standard Next.js App Router configuration (`next
 
 Planned improvements under consideration (contributions welcome—open an issue first to discuss scope):
 
-- **CI Checks:** Add a GitHub Actions workflow to run tests, TypeScript checks, linting, and production builds on pull requests.
 - **Community Templates:** Add issue and pull request templates under `.github/`.
 - **Expanded Nmap XML Coverage:** Parse additional Nmap metadata such as NSE `<script>` outputs while preserving strict separation from analyst conclusions.
 - **Larger Scan Storage:** Explore an optional IndexedDB storage adapter to reduce `localStorage` quota and session-count constraints.

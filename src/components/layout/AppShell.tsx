@@ -20,10 +20,9 @@ import {
   getStoredScans,
   getActiveScanId,
   setActiveScanId,
-  saveScanSession,
+  resolvePostDeleteSession,
 } from '@/lib/storage/scan-storage';
-import { parseNmapXml } from '@/lib/parser/nmap-parser';
-import { normalizeNmapScan } from '@/lib/parser/normalizer';
+import { importNmapXmlToSession } from '@/lib/parser/xml-upload';
 import { SYNTHETIC_LAB_SCAN_XML } from '@/lib/fixtures/sample-scans';
 import { analyzeAttackPaths } from '@/lib/analysis/attack-path-analyzer';
 import { getFindingsForScan } from '@/lib/storage/finding-storage';
@@ -56,6 +55,7 @@ export function AppShell() {
   const [focusedHostIp, setFocusedHostIp] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
+  const [importError, setImportError] = useState<string | null>(null);
 
   // Unified cross-view search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -130,6 +130,11 @@ export function AppShell() {
     });
   }, []);
 
+  const navigateToTab = (tab: ActiveTab) => {
+    setImportError(null);
+    setActiveTab(tab);
+  };
+
   const handleSelectSession = (sessionId: string) => {
     const found = storedScans.find((s) => s.meta.id === sessionId);
     if (found) {
@@ -139,25 +144,46 @@ export function AppShell() {
   };
 
   const handleScanLoaded = (newSession: ScanSession) => {
+    setImportError(null);
     setActiveSession(newSession);
     const updated = getStoredScans();
     setStoredScans(updated);
     setActiveTab('overview');
   };
 
-  const handleLoadSyntheticSample = () => {
-    try {
-      const parsed = parseNmapXml(SYNTHETIC_LAB_SCAN_XML);
-      if (parsed.success && parsed.data) {
-        const session = normalizeNmapScan(parsed.data, 'synthetic-authorized-lab-scan.xml');
-        saveScanSession(session);
-        setStoredScans(getStoredScans());
-        setActiveSession(session);
-        setActiveTab('overview');
-      }
-    } catch (err) {
-      console.error('Failed to load synthetic sample:', err);
+  const handleScanDeleted = (deletedId: string, remainingScans: ScanSession[]) => {
+    setStoredScans(remainingScans);
+    const nextSession = resolvePostDeleteSession(
+      activeSession?.meta.id ?? null,
+      deletedId,
+      remainingScans,
+      getActiveScanId()
+    );
+    setActiveSession(nextSession);
+    if (!nextSession || activeSession?.meta.id === deletedId) {
+      setFocusedHostIp(null);
+      setSearchQuery('');
+      setSearchOpen(false);
     }
+  };
+
+  const handleLoadSyntheticSample = () => {
+    const result = importNmapXmlToSession(
+      SYNTHETIC_LAB_SCAN_XML,
+      'synthetic-authorized-lab-scan.xml'
+    );
+    if (!result.success) {
+      setImportError(result.error);
+      setActiveTab('import');
+      setSidebarOpen(false);
+      return;
+    }
+
+    setImportError(null);
+    setStoredScans(getStoredScans());
+    setActiveSession(result.session);
+    setActiveTab('overview');
+    setSidebarOpen(false);
   };
 
   const navItems = [
@@ -267,7 +293,7 @@ export function AppShell() {
                 key={item.id}
                 aria-current={isActive ? 'page' : undefined}
                 onClick={() => {
-                  setActiveTab(item.id);
+                  navigateToTab(item.id);
                   setSidebarOpen(false);
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-all focus-visible:outline-2 focus-visible:outline-[#34D399] ${
@@ -467,7 +493,7 @@ export function AppShell() {
 
             {/* Quick Import Trigger Button */}
             <button
-              onClick={() => setActiveTab('import')}
+              onClick={() => navigateToTab('import')}
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#27272a] bg-[#18181b] px-3 py-1.5 text-xs font-medium text-[#f4f4f5] hover:border-[#34D399] hover:text-[#34D399] transition-colors"
             >
               <UploadCloud className="h-3.5 w-3.5" />
@@ -484,7 +510,7 @@ export function AppShell() {
             </div>
           ) : !activeSession && activeTab !== 'import' ? (
             <EmptyStateView
-              onNavigateToImport={() => setActiveTab('import')}
+              onNavigateToImport={() => navigateToTab('import')}
               onLoadSyntheticSample={handleLoadSyntheticSample}
             />
           ) : (
@@ -552,6 +578,9 @@ export function AppShell() {
                 <ImportView
                   currentSession={activeSession}
                   onScanLoaded={handleScanLoaded}
+                  onScanDeleted={handleScanDeleted}
+                  externalError={importError}
+                  onClearExternalError={() => setImportError(null)}
                 />
               )}
             </>
