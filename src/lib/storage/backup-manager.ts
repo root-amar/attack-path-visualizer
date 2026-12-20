@@ -10,8 +10,23 @@ import { getAllAnnotations, validateAndSanitizeAnnotation } from '@/lib/storage/
 import { getAllFindings, getFindingsForScan } from '@/lib/storage/finding-storage';
 import { isValidStoredFinding } from '@/lib/findings/finding-validation';
 
+const SCANS_STORAGE_KEY = 'apv_imported_scans';
+const ACTIVE_SCAN_KEY = 'apv_active_scan_id';
 const ANNOTATIONS_STORAGE_KEY = 'apv_analyst_annotations';
 const FINDINGS_STORAGE_KEY = 'apv_security_findings';
+
+function restoreStorageKey(key: string, previousValue: string | null): void {
+  try {
+    if (window.localStorage.getItem(key) === previousValue) return;
+    if (previousValue === null) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, previousValue);
+    }
+  } catch (rollbackErr) {
+    console.error(`Failed to roll back localStorage key "${key}":`, rollbackErr);
+  }
+}
 
 export function isValidScanSession(record: unknown): record is ScanSession {
   if (!record || typeof record !== 'object') return false;
@@ -207,7 +222,27 @@ export function restoreAssessmentBackup(
     return { success: false, error: 'Browser storage is unavailable.' };
   }
 
+  let snapshotsCaptured = false;
+  let previousScansRaw: string | null = null;
+  let previousActiveScanId: string | null = null;
+  let previousAnnotationsRaw: string | null = null;
+  let previousFindingsRaw: string | null = null;
+
+  const rollbackStorage = () => {
+    if (!snapshotsCaptured) return;
+    restoreStorageKey(FINDINGS_STORAGE_KEY, previousFindingsRaw);
+    restoreStorageKey(ANNOTATIONS_STORAGE_KEY, previousAnnotationsRaw);
+    restoreStorageKey(ACTIVE_SCAN_KEY, previousActiveScanId);
+    restoreStorageKey(SCANS_STORAGE_KEY, previousScansRaw);
+  };
+
   try {
+    previousScansRaw = window.localStorage.getItem(SCANS_STORAGE_KEY);
+    previousActiveScanId = window.localStorage.getItem(ACTIVE_SCAN_KEY);
+    previousAnnotationsRaw = window.localStorage.getItem(ANNOTATIONS_STORAGE_KEY);
+    previousFindingsRaw = window.localStorage.getItem(FINDINGS_STORAGE_KEY);
+    snapshotsCaptured = true;
+
     const existingDuplicate = getStoredScans().some(
       (s) => s.meta.id === backup.scanSession.meta.id
     );
@@ -230,19 +265,30 @@ export function restoreAssessmentBackup(
       },
     };
 
-    // Remap annotations to targetScanId and avoid colliding with other assessments
+    // Remap annotations to targetScanId, track old -> new IDs, and avoid collisions
     const existingAnnotations = getAllAnnotations().filter(
       (a) => a.scanId !== targetScanId
     );
-    const remappedAnnotations: AnalystAnnotation[] = backup.annotations.map((a) => ({
-      ...a,
-      id: shouldGenerateNewId
-        ? `${a.id}-r-${Math.random().toString(36).substring(2, 5)}`
-        : a.id,
-      scanId: targetScanId,
-    }));
+    const annotationIdMap = new Map<string, string>();
+    const usedAnnotationIds = new Set(existingAnnotations.map((a) => a.id));
+    const remappedAnnotations: AnalystAnnotation[] = backup.annotations.map((a) => {
+      if (!shouldGenerateNewId) {
+        return { ...a, scanId: targetScanId };
+      }
+      let newId = `${a.id}-r-${Math.random().toString(36).substring(2, 5)}`;
+      while (usedAnnotationIds.has(newId)) {
+        newId = `${a.id}-r-${Math.random().toString(36).substring(2, 7)}`;
+      }
+      usedAnnotationIds.add(newId);
+      annotationIdMap.set(a.id, newId);
+      return {
+        ...a,
+        id: newId,
+        scanId: targetScanId,
+      };
+    });
 
-    // Remap findings to targetScanId while preserving host/service/attack-path/evidence refs
+    // Remap findings to targetScanId and update linked analyst-annotation evidence refs
     const existingFindings = getAllFindings().filter((f) => f.scanId !== targetScanId);
     const remappedFindings: SecurityFinding[] = backup.findings.map((f) => ({
       ...f,
@@ -250,7 +296,33 @@ export function restoreAssessmentBackup(
         ? `${f.id}-R${Math.random().toString(36).substring(2, 4).toUpperCase()}`
         : f.id,
       scanId: targetScanId,
+      evidenceRefs: shouldGenerateNewId
+        ? f.evidenceRefs.map((ref) => {
+            if (ref.type !== 'analyst-annotation' || !ref.annotationId) {
+              return ref;
+            }
+            const newAnnotationId = annotationIdMap.get(ref.annotationId);
+            if (!newAnnotationId) {
+              return ref;
+            }
+            return {
+              ...ref,
+              id:
+                ref.id === `ref-note-${ref.annotationId}`
+                  ? `ref-note-${newAnnotationId}`
+                  : ref.id,
+              annotationId: newAnnotationId,
+            };
+          })
+        : f.evidenceRefs,
     }));
+
+    // Persist scan session first so a failure cannot leave notes/findings updated
+    const saved = saveScanSession(restoredSession);
+    if (!saved) {
+      rollbackStorage();
+      return { success: false, error: 'Failed to save restored scan session to localStorage.' };
+    }
 
     window.localStorage.setItem(
       ANNOTATIONS_STORAGE_KEY,
@@ -261,13 +333,9 @@ export function restoreAssessmentBackup(
       JSON.stringify([...remappedFindings, ...existingFindings])
     );
 
-    const saved = saveScanSession(restoredSession);
-    if (!saved) {
-      return { success: false, error: 'Failed to save restored scan session to localStorage.' };
-    }
-
     return { success: true, restoredSession };
   } catch (err: unknown) {
+    rollbackStorage();
     const msg = err instanceof Error ? err.message : 'Unknown restore error';
     return { success: false, error: `Failed to restore backup: ${msg}` };
   }
