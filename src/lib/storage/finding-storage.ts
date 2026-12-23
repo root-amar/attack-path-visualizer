@@ -1,19 +1,6 @@
 import { FindingInput, SecurityFinding } from '@/types/finding';
 import { validateFindingInput, isValidStoredFinding } from '@/lib/findings/finding-validation';
-
-const FINDINGS_STORAGE_KEY = 'apv_security_findings';
-
-function isStorageAvailable(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const testKey = '__apv_findings_test__';
-    window.localStorage.setItem(testKey, testKey);
-    window.localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import { FINDINGS_STORAGE_KEY, isStorageAvailable } from '@/lib/storage/storage-utils';
 
 /**
  * Reads all persisted findings, safely filtering out any malformed or invalid records.
@@ -120,5 +107,16 @@ export function deleteFinding(findingId: string, scanId: string): boolean {
   const all = getAllFindings();
   const filtered = all.filter((f) => !(f.id === findingId && f.scanId === scanId));
   if (filtered.length === all.length) return false;
+  return saveAllFindings(filtered);
+}
+
+/**
+ * Deletes all stored findings belonging to a specific scan session.
+ */
+export function deleteFindingsForScan(scanId: string): boolean {
+  if (!scanId) return false;
+  const all = getAllFindings();
+  const filtered = all.filter((f) => f.scanId !== scanId);
+  if (filtered.length === all.length) return true;
   return saveAllFindings(filtered);
 }

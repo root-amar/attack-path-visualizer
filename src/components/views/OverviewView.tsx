@@ -168,7 +168,7 @@ export function OverviewView({ session, onNavigateTab }: OverviewViewProps) {
               Assessment Progress &amp; Evidence Integrity
             </h3>
             <p className="text-xs text-[#a1a1aa] font-sans mt-0.5">
-              Live status across Phase 3 attack-surface analysis, Phase 3 annotations, and Phase 4 findings for this scan.
+              Live status across attack-surface analysis, analyst annotations, and documented findings for this scan.
             </p>
           </div>
           <button

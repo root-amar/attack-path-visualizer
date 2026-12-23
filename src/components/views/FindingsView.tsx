@@ -307,7 +307,7 @@ export function FindingsView({ session, onNavigateToMapWithHost }: FindingsViewP
             )}
           </div>
           <p className="text-xs text-[#a1a1aa] font-sans max-w-3xl">
-            Document analyst-verified security findings linked to authentic scan observations, Phase 3 attack-surface candidates, and corrective actions. Isolated to {session.meta.fileName || session.meta.id}.
+            Document analyst-verified security findings linked to authentic scan observations, attack-surface candidates, and corrective actions. Isolated to {session.meta.fileName || session.meta.id}.
           </p>
         </div>
 
@@ -656,7 +656,7 @@ export function FindingsView({ session, onNavigateToMapWithHost }: FindingsViewP
                 {analysis.paths.length > 0 && (
                   <div className="space-y-1">
                     <span className="font-mono text-[11px] text-[#a1a1aa]">
-                      Phase 3 Attack-Surface Candidates:
+                      Attack-Surface Candidates:
                     </span>
                     <div className="flex flex-wrap gap-1.5">
                       {analysis.paths.map((p) => {

@@ -6,27 +6,19 @@ import {
   ASSESSMENT_BACKUP_SCHEMA_VERSION,
 } from '@/types/backup';
 import { getStoredScans, saveScanSession } from '@/lib/storage/scan-storage';
-import { getAllAnnotations, validateAndSanitizeAnnotation } from '@/lib/storage/annotation-storage';
+import {
+  getAllAnnotations,
+  isValidStoredAnnotation,
+} from '@/lib/storage/annotation-storage';
 import { getAllFindings, getFindingsForScan } from '@/lib/storage/finding-storage';
 import { isValidStoredFinding } from '@/lib/findings/finding-validation';
-
-const SCANS_STORAGE_KEY = 'apv_imported_scans';
-const ACTIVE_SCAN_KEY = 'apv_active_scan_id';
-const ANNOTATIONS_STORAGE_KEY = 'apv_analyst_annotations';
-const FINDINGS_STORAGE_KEY = 'apv_security_findings';
-
-function restoreStorageKey(key: string, previousValue: string | null): void {
-  try {
-    if (window.localStorage.getItem(key) === previousValue) return;
-    if (previousValue === null) {
-      window.localStorage.removeItem(key);
-    } else {
-      window.localStorage.setItem(key, previousValue);
-    }
-  } catch (rollbackErr) {
-    console.error(`Failed to roll back localStorage key "${key}":`, rollbackErr);
-  }
-}
+import {
+  SCANS_STORAGE_KEY,
+  ACTIVE_SCAN_KEY,
+  ANNOTATIONS_STORAGE_KEY,
+  FINDINGS_STORAGE_KEY,
+  restoreStorageKey,
+} from '@/lib/storage/storage-utils';
 
 export function isValidScanSession(record: unknown): record is ScanSession {
   if (!record || typeof record !== 'object') return false;
@@ -41,22 +33,6 @@ export function isValidScanSession(record: unknown): record is ScanSession {
     Array.isArray(s.hosts) &&
     typeof s.stats === 'object' &&
     s.stats !== null
-  );
-}
-
-function isValidAnnotationRecord(record: unknown): record is AnalystAnnotation {
-  if (!record || typeof record !== 'object') return false;
-  const a = record as Record<string, unknown>;
-  return (
-    typeof a.id === 'string' &&
-    a.id.length > 0 &&
-    typeof a.scanId === 'string' &&
-    (a.targetType === 'host' || a.targetType === 'service' || a.targetType === 'path') &&
-    typeof a.targetId === 'string' &&
-    typeof a.content === 'string' &&
-    validateAndSanitizeAnnotation(a.content).valid &&
-    typeof a.createdAt === 'string' &&
-    typeof a.updatedAt === 'string'
   );
 }
 
@@ -169,7 +145,7 @@ export function parseAndValidateBackup(rawJson: string): BackupValidationResult 
   const rawAnnotations = obj.annotations as unknown[];
   const rawFindings = obj.findings as unknown[];
 
-  const validAnnotations = rawAnnotations.filter(isValidAnnotationRecord);
+  const validAnnotations = rawAnnotations.filter(isValidStoredAnnotation);
   if (validAnnotations.length !== rawAnnotations.length) {
     warnings.push(
       `Skipped ${rawAnnotations.length - validAnnotations.length} malformed annotation record(s) during validation.`

@@ -85,6 +85,7 @@ describe('Phase 4: Assessment Report Generator & Export', () => {
     expect(report.executiveSummary.limitations[0]).toContain('SYNTHETIC LAB DATA');
 
     const json = serializeReportToJson(report);
+    expect(json).not.toMatch(/Phase\s+[0-9]/i);
     const reparsed = JSON.parse(json);
     expect(reparsed.metadata.reportTitle).toBe('Lab Assessment Report');
     expect(reparsed.technicalAssessment.findings.length).toBe(2);

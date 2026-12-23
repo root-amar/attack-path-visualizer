@@ -4,7 +4,7 @@ import { EvidenceReference } from '@/types/finding';
 
 /**
  * Resolves stored or candidate EvidenceReference entries against the authentic ScanSession,
- * Phase 3 AttackPathAnalysisResult, and AnalystAnnotations.
+ * AttackPathAnalysisResult, and AnalystAnnotations.
  * Never fabricates missing host, service, path, or annotation details.
  */
 export function resolveEvidenceReferences(
@@ -94,7 +94,7 @@ export function resolveEvidenceReferences(
         ...ref,
         isMissing: false,
         hostIp: path.startingHostIp,
-        sourceLabel: 'Phase 3 · Attack-Surface Candidate',
+        sourceLabel: 'Attack-Surface Analysis',
         summary: `${path.title} (Evidence Confidence: ${path.confidence})`,
       };
     }
@@ -176,7 +176,7 @@ export function buildEvidenceRefsFromSelection(
     rawRefs.push({
       id: `ref-path-${attackPathId}`,
       type: 'attack-path',
-      sourceLabel: 'Phase 3 · Attack-Surface Candidate',
+      sourceLabel: 'Attack-Surface Analysis',
       attackPathId,
       summary: '',
     });

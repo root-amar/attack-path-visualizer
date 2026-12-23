@@ -1,22 +1,14 @@
 import { ScanSession } from '@/types/network';
-
-const STORAGE_KEY = 'apv_imported_scans';
-const ACTIVE_SCAN_KEY = 'apv_active_scan_id';
-
-/**
- * Check if localStorage is available
- */
-function isStorageAvailable(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const testKey = '__storage_test__';
-    window.localStorage.setItem(testKey, testKey);
-    window.localStorage.removeItem(testKey);
-    return true;
-  } catch {
-    return false;
-  }
-}
+import {
+  SCANS_STORAGE_KEY,
+  ACTIVE_SCAN_KEY,
+  ANNOTATIONS_STORAGE_KEY,
+  FINDINGS_STORAGE_KEY,
+  isStorageAvailable,
+  restoreStorageKey,
+} from '@/lib/storage/storage-utils';
+import { deleteAnnotationsForScan } from '@/lib/storage/annotation-storage';
+import { deleteFindingsForScan } from '@/lib/storage/finding-storage';
 
 /**
  * Retrieves all stored scan sessions from localStorage, safely filtering corrupted entries.
@@ -24,7 +16,7 @@ function isStorageAvailable(): boolean {
 export function getStoredScans(): ScanSession[] {
   if (!isStorageAvailable()) return [];
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(SCANS_STORAGE_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -44,11 +36,17 @@ export function getStoredScans(): ScanSession[] {
 }
 
 /**
- * Saves a new scan session or updates an existing one
+ * Saves a new scan session or updates an existing one, rolling back on active-key failure.
  */
 export function saveScanSession(session: ScanSession): boolean {
   if (!isStorageAvailable()) return false;
+  let previousScansRaw: string | null = null;
+  let captured = false;
+
   try {
+    previousScansRaw = window.localStorage.getItem(SCANS_STORAGE_KEY);
+    captured = true;
+
     const scans = getStoredScans();
     const existingIdx = scans.findIndex((s) => s.meta.id === session.meta.id);
 
@@ -62,37 +60,103 @@ export function saveScanSession(session: ScanSession): boolean {
       scans.unshift(session);
     }
 
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(scans));
-    setActiveScanId(session.meta.id);
+    window.localStorage.setItem(SCANS_STORAGE_KEY, JSON.stringify(scans));
+    if (!setActiveScanId(session.meta.id)) {
+      restoreStorageKey(SCANS_STORAGE_KEY, previousScansRaw);
+      return false;
+    }
     return true;
   } catch (err) {
+    if (captured) {
+      restoreStorageKey(SCANS_STORAGE_KEY, previousScansRaw);
+    }
     console.error('Failed to persist scan session:', err);
     return false;
   }
 }
 
 /**
- * Deletes a stored scan session by ID
+ * Deletes a stored scan session and cleans up its associated annotations and findings.
+ * Rolls back all modified keys if any storage write fails.
  */
 export function deleteScanSession(scanId: string): boolean {
-  if (!isStorageAvailable()) return false;
+  if (!scanId || !isStorageAvailable()) return false;
+
+  let captured = false;
+  let previousScansRaw: string | null = null;
+  let previousActiveId: string | null = null;
+  let previousAnnotationsRaw: string | null = null;
+  let previousFindingsRaw: string | null = null;
+
+  const rollback = () => {
+    if (!captured) return;
+    restoreStorageKey(FINDINGS_STORAGE_KEY, previousFindingsRaw);
+    restoreStorageKey(ANNOTATIONS_STORAGE_KEY, previousAnnotationsRaw);
+    restoreStorageKey(ACTIVE_SCAN_KEY, previousActiveId);
+    restoreStorageKey(SCANS_STORAGE_KEY, previousScansRaw);
+  };
+
   try {
-    const scans = getStoredScans().filter((s) => s.meta.id !== scanId);
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(scans));
+    previousScansRaw = window.localStorage.getItem(SCANS_STORAGE_KEY);
+    previousActiveId = window.localStorage.getItem(ACTIVE_SCAN_KEY);
+    previousAnnotationsRaw = window.localStorage.getItem(ANNOTATIONS_STORAGE_KEY);
+    previousFindingsRaw = window.localStorage.getItem(FINDINGS_STORAGE_KEY);
+    captured = true;
+
+    const existingScans = getStoredScans();
+    const scans = existingScans.filter((s) => s.meta.id !== scanId);
+    if (scans.length === existingScans.length) {
+      return false;
+    }
+
+    window.localStorage.setItem(SCANS_STORAGE_KEY, JSON.stringify(scans));
 
     if (getActiveScanId() === scanId) {
       const newActive = scans[0]?.meta.id || null;
       if (newActive) {
-        setActiveScanId(newActive);
+        if (!setActiveScanId(newActive)) {
+          rollback();
+          return false;
+        }
       } else {
         window.localStorage.removeItem(ACTIVE_SCAN_KEY);
       }
     }
+
+    if (!deleteAnnotationsForScan(scanId) || !deleteFindingsForScan(scanId)) {
+      rollback();
+      return false;
+    }
+
     return true;
   } catch (err) {
+    rollback();
     console.error('Failed to delete scan session:', err);
     return false;
   }
+}
+
+/**
+ * Resolves the active ScanSession after a deletion in UI state.
+ */
+export function resolvePostDeleteSession(
+  currentActiveId: string | null,
+  deletedId: string,
+  remainingScans: ScanSession[],
+  storedActiveId: string | null
+): ScanSession | null {
+  if (remainingScans.length === 0) {
+    return null;
+  }
+  if (currentActiveId && currentActiveId !== deletedId) {
+    const stillActive = remainingScans.find((s) => s.meta.id === currentActiveId);
+    if (stillActive) return stillActive;
+  }
+  if (storedActiveId) {
+    const fallback = remainingScans.find((s) => s.meta.id === storedActiveId);
+    if (fallback) return fallback;
+  }
+  return remainingScans[0] ?? null;
 }
 
 /**
@@ -100,22 +164,38 @@ export function deleteScanSession(scanId: string): boolean {
  */
 export function getActiveScanId(): string | null {
   if (!isStorageAvailable()) return null;
-  return window.localStorage.getItem(ACTIVE_SCAN_KEY);
+  try {
+    return window.localStorage.getItem(ACTIVE_SCAN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Sets the active scan ID
  */
-export function setActiveScanId(scanId: string): void {
-  if (!isStorageAvailable()) return;
-  window.localStorage.setItem(ACTIVE_SCAN_KEY, scanId);
+export function setActiveScanId(scanId: string): boolean {
+  if (!isStorageAvailable()) return false;
+  try {
+    window.localStorage.setItem(ACTIVE_SCAN_KEY, scanId);
+    return true;
+  } catch (err) {
+    console.error('Failed to update active scan ID:', err);
+    return false;
+  }
 }
 
 /**
  * Clears all scan storage
  */
-export function clearAllScans(): void {
-  if (!isStorageAvailable()) return;
-  window.localStorage.removeItem(STORAGE_KEY);
-  window.localStorage.removeItem(ACTIVE_SCAN_KEY);
+export function clearAllScans(): boolean {
+  if (!isStorageAvailable()) return false;
+  try {
+    window.localStorage.removeItem(SCANS_STORAGE_KEY);
+    window.localStorage.removeItem(ACTIVE_SCAN_KEY);
+    return true;
+  } catch (err) {
+    console.error('Failed to clear stored scans:', err);
+    return false;
+  }
 }
